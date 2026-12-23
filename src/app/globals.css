@@ -1,0 +1,44 @@
+@import "tailwindcss";
+
+/* Dark mode is switched by the .dark class on <html>, set by the theme toggle. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+:root {
+  color-scheme: light dark;
+}
+
+body {
+  @apply bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100;
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+
+@layer components {
+  .input {
+    @apply w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-base outline-none transition
+      placeholder:text-zinc-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15
+      dark:border-zinc-700 dark:bg-zinc-950;
+  }
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 font-medium text-white
+      shadow-sm transition hover:bg-indigo-500 active:scale-[.98] disabled:cursor-not-allowed disabled:opacity-50
+      focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/30;
+  }
+  .btn-ghost {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-zinc-600 transition
+      hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-white;
+  }
+}
+
+@keyframes flash-in {
+  from { background-color: rgb(99 102 241 / 0.25); transform: translateY(-4px); }
+  to { background-color: transparent; transform: none; }
+}
+.flash-in {
+  animation: flash-in 1.6s ease-out;
+}
