@@ -15,6 +15,13 @@
       "when": 1798013885945,
       "tag": "0001_remove_phone",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1798015900500,
+      "tag": "0002_version_counter",
+      "breakpoints": true
     }
   ]
 }

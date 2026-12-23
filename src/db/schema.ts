@@ -45,3 +45,12 @@ export const bonuses = sqliteTable(
   },
   (t) => [index("bonuses_member_idx").on(t.memberId, t.createdAt)],
 );
+
+/**
+ * A single row whose version goes up on every change. Open screens poll it (one row read)
+ * and reload their data only when it moves.
+ */
+export const appState = sqliteTable("app_state", {
+  id: integer("id").primaryKey(),
+  version: integer("version").notNull().default(0),
+});

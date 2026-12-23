@@ -4,7 +4,7 @@ import { z } from "zod";
 import { db, schema } from "@/db";
 import { jsonError, requireStaff } from "@/lib/api";
 import { BONUS_AMOUNTS } from "@/lib/bonus";
-import { publish } from "@/lib/events";
+import { bumpVersion } from "@/lib/changes";
 import { getMember } from "@/lib/members";
 
 const createSchema = z.object({
@@ -29,11 +29,9 @@ export async function POST(request: NextRequest) {
   if (!member) return jsonError("Энэ хүн бүртгэлээс устсан байна", 404);
 
   // Always a new row: bonuses are recorded one by one, never added together.
-  const [row] = await db
-    .insert(schema.bonuses)
-    .values({ memberId, amount, note, givenBy: me.id })
-    .returning({ id: schema.bonuses.id });
-
-  publish({ type: "bonus:created", memberId, bonusId: row.id });
+  const [[row]] = await db.batch([
+    db.insert(schema.bonuses).values({ memberId, amount, note, givenBy: me.id }).returning({ id: schema.bonuses.id }),
+    bumpVersion(),
+  ]);
   return NextResponse.json({ bonusId: row.id, member: await getMember(memberId) }, { status: 201 });
 }

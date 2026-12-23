@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { BONUS_AMOUNTS, bonusStyle, formatBonus } from "@/lib/bonus";
 import type { BonusDTO, MemberDTO } from "@/lib/types";
 
-type LiveEvent = { type: string; memberId: number; bonusId?: number };
+/** How often open screens check for changes made by other staff. */
+const POLL_MS = 3000;
 
 async function api<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, {
@@ -35,10 +36,12 @@ export function Dashboard() {
   const [toast, setToast] = useState<{ text: string; kind: "ok" | "error" } | null>(null);
 
   const queryRef = useRef(query);
-  const selectedIdRef = useRef<number | null>(null);
+  const selectedRef = useRef<MemberDTO | null>(null);
+  const resultsRef = useRef<MemberDTO[]>([]);
   useEffect(() => {
     queryRef.current = query;
-    selectedIdRef.current = selected?.id ?? null;
+    selectedRef.current = selected;
+    resultsRef.current = results;
   });
 
   const showToast = useCallback((text: string, kind: "ok" | "error" = "ok") => {
@@ -55,6 +58,7 @@ export function Dashboard() {
     const data = await api<{ members: MemberDTO[] }>(`/api/members?q=${encodeURIComponent(q)}`, { signal });
     // Ignore answers for a query the user has already changed.
     if (q === queryRef.current) setResults(data.members);
+    return data.members;
   }, []);
 
   /** Puts a fresh copy of one member into the list and the open panel. */
@@ -77,26 +81,58 @@ export function Dashboard() {
     };
   }, [query, runSearch, showToast]);
 
-  // Real-time updates from the server.
+  /** Reloads the list and the open person, and highlights bonuses that are new since last time. */
+  const refresh = useCallback(async () => {
+    const known = new Set(
+      [...resultsRef.current, ...(selectedRef.current ? [selectedRef.current] : [])].flatMap((m) => m.bonuses.map((b) => b.id)),
+    );
+    const selectedId = selectedRef.current?.id;
+    const [searched, opened] = await Promise.all([
+      runSearch(queryRef.current),
+      selectedId ? api<{ member: MemberDTO }>(`/api/members/${selectedId}`).catch(() => null) : null,
+    ]);
+    if (opened) applyMember(opened.member);
+    const fresh = [...searched, ...(opened ? [opened.member] : [])].flatMap((m) => m.bonuses);
+    for (const b of fresh) if (!known.has(b.id)) flash(b.id);
+  }, [applyMember, flash, runSearch]);
+
+  // Near real-time updates: every few seconds ask the server whether anything changed.
+  // Only a tiny version number is fetched; the lists reload only when it moves.
   useEffect(() => {
-    const source = new EventSource("/api/events");
-    source.onopen = () => setLive(true);
-    source.onerror = () => setLive(false);
-    source.onmessage = async (msg) => {
-      const event = JSON.parse(msg.data) as LiveEvent;
-      if (event.type === "bonus:created" && event.bonusId) flash(event.bonusId);
+    let lastVersion: number | null = null;
+    let timer: number | undefined;
+    let running = false;
+    let stopped = false;
+
+    const tick = async () => {
+      if (running) return;
+      running = true;
+      window.clearTimeout(timer);
       try {
-        if (event.memberId === selectedIdRef.current) {
-          const { member } = await api<{ member: MemberDTO }>(`/api/members/${event.memberId}`);
-          applyMember(member);
+        if (document.visibilityState === "visible") {
+          const { version } = await api<{ version: number }>("/api/version");
+          setLive(true);
+          if (lastVersion !== null && version !== lastVersion) await refresh();
+          lastVersion = version;
         }
-        await runSearch(queryRef.current);
       } catch {
-        /* the next event or search will catch up */
+        setLive(false);
+      } finally {
+        running = false;
+        if (!stopped) timer = window.setTimeout(tick, POLL_MS);
       }
     };
-    return () => source.close();
-  }, [applyMember, flash, runSearch]);
+
+    // Check straight away when the tab comes back into view.
+    const onVisible = () => document.visibilityState === "visible" && tick();
+    document.addEventListener("visibilitychange", onVisible);
+    tick();
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [refresh]);
 
   const openMember = useCallback(
     async (m: MemberDTO) => {

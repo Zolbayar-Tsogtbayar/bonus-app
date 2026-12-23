@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { db, schema } from "@/db";
 import { jsonError, requireStaff } from "@/lib/api";
-import { publish } from "@/lib/events";
+import { bumpVersion } from "@/lib/changes";
 import { getMember, searchMembers } from "@/lib/members";
 
 export async function GET(request: NextRequest) {
@@ -25,11 +25,12 @@ export async function POST(request: NextRequest) {
 
   const { name } = parsed.data;
   const cleanName = name.replace(/\s+/g, " ");
-  const [row] = await db
-    .insert(schema.members)
-    .values({ name: cleanName, nameSearch: cleanName.toLowerCase(), createdBy: me.id })
-    .returning({ id: schema.members.id });
-
-  publish({ type: "member:created", memberId: row.id });
+  const [[row]] = await db.batch([
+    db
+      .insert(schema.members)
+      .values({ name: cleanName, nameSearch: cleanName.toLowerCase(), createdBy: me.id })
+      .returning({ id: schema.members.id }),
+    bumpVersion(),
+  ]);
   return NextResponse.json({ member: await getMember(row.id) }, { status: 201 });
 }

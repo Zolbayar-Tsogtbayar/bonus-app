@@ -1,71 +1,71 @@
-# Put the app online
+# Put the app online (Cloudflare + Turso)
 
-The app goes on **Railway**, the database on **Turso**, and you connect your own **domain**.
-
-Railway runs one server that stays on, which the live updates need. Turso is an online copy of the same database the app already uses, so no code changes are needed.
+The app runs on **Cloudflare Workers** and the data is kept in **Turso**, an online database. Every `git push` to GitHub redeploys the app automatically.
 
 | Service | Purpose | Cost |
 |---|---|---|
-| [GitHub](https://github.com) | Stores the code. Railway reads it from there. | Free |
+| GitHub | Stores the code | Free |
 | [Turso](https://turso.tech) | Online database | Free plan is enough |
-| [Railway](https://railway.com) | Runs the app, with HTTPS included | About $5/month |
-| Domain registrar | Your web address | About $10–15/year for `.com` (Cloudflare, Namecheap). For `.mn`, use Datacom.mn. |
+| Cloudflare Workers | Runs the app, with HTTPS | **Workers Paid, $5/month, recommended** (see the note on login below) |
+| Cloudflare domain | Your web address | About $10/year for `.com` |
+
+> **Why Workers Paid:** checking a password at login takes about 70 ms of computing. The free plan allows 10 ms per request, so logins may fail there with "Exceeded CPU limit". Everything else fits in the free plan.
 
 ---
 
-## 1. Create the online database (Turso)
+## 1. Create the database (Turso)
 
-1. Sign up at **https://turso.tech**. You can log in with GitHub.
-2. Click **Create Database**, give it a name such as `bonus`, and pick the region closest to you, for example Tokyo or Singapore for Mongolia.
-3. Open the database and copy its **URL**. It looks like `libsql://bonus-yourname.turso.io`.
-4. Click **Create Token** and copy the token. Keep it secret.
+1. Sign up at https://turso.tech with **Continue with GitHub**.
+2. **Create Database**: name it `bonus` and choose the region **Tokyo** (closest to Mongolia).
+3. Copy the database **URL** (`libsql://bonus-....turso.io`).
+4. **Create Token**: choose read & write and no expiry, then copy the token.
 
-You don't need to create any tables. The app creates them on its first start.
+## 2. Create the tables and the admin account (once, on your computer)
 
-## 2. Put the code on GitHub
-
-1. Create a **private** repository at https://github.com/new, named for example `bonus-app`.
-2. In the VS Code terminal, inside the project folder:
+1. Open `.env.cloud` in the project folder. Fill in the Turso URL and token, and choose an admin password.
+2. In the VS Code terminal, run:
    ```powershell
-   git init
-   git add .
-   git commit -m "Bonus app"
-   git branch -M main
-   git remote add origin https://github.com/<your-username>/bonus-app.git
-   git push -u origin main
+   npm run setup:cloud
    ```
-   `.env.local` and the local database are **not** uploaded, because `.gitignore` excludes them.
+   You should see `Created admin account "admin"` and `Database ready.`
 
-## 3. Run the app on Railway
+`.env.cloud` is never uploaded to GitHub. Run `npm run setup:cloud` again whenever an update adds a database change. It is safe to run more than once.
 
-1. Sign up at **https://railway.com** with GitHub and choose a plan.
-2. Click **New Project → Deploy from GitHub repo** and pick `bonus-app`.
-3. Open the service, go to **Variables**, and add:
+## 3. Add the secrets to Cloudflare
 
-   | Name | Value |
-   |---|---|
-   | `DATABASE_URL` | The Turso URL from step 1 (`libsql://…`) |
-   | `DATABASE_AUTH_TOKEN` | The Turso token from step 1 |
-   | `SESSION_SECRET` | A long random text. Create one with: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
-   | `COOKIE_SECURE` | `true` |
-   | `ADMIN_USERNAME` | `admin` |
-   | `ADMIN_PASSWORD` | A strong password for the first login |
-   | `ADMIN_NAME` | The name shown in the app, for example `Администратор` |
+Go to **Cloudflare dashboard → Workers & Pages → bonus-app → Settings → Variables and Secrets → + Add**. Add each of these as type **Secret**:
 
-4. Go to **Settings → Networking** and click **Generate Domain**. You get a free address like `bonus-app-production.up.railway.app`. Open it and log in to check that everything works.
+| Name | Value |
+|---|---|
+| `DATABASE_URL` | The Turso URL |
+| `DATABASE_AUTH_TOKEN` | The Turso token |
+| `SESSION_SECRET` | A long random text. Create it with `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
 
-Railway builds with `npm run build` and starts with `npm start`. Before starting, the app creates the database tables and the admin account.
+Click **Deploy**, or push to GitHub, so the app picks them up. `COOKIE_SECURE=true` is already set in `wrangler.jsonc`.
 
-## 4. Connect your own domain
+**Build settings** (**Settings → Build**) should be:
+- Build command: `npx opennextjs-cloudflare build`
+- Deploy command: `npx opennextjs-cloudflare deploy`
 
-1. Buy a domain, for example `bonus.mn` or `mybonus.com`.
-2. In Railway, go to **Settings → Networking → Custom Domain** and enter it, for example `bonus.mn` or `app.bonus.mn`.
-3. Railway shows a **DNS record**, usually a `CNAME`. Add that record in your domain registrar's DNS settings.
-4. Wait a few minutes. DNS changes can sometimes take a few hours. Railway then issues the HTTPS certificate automatically.
+The Worker must be named **bonus-app**, the same as `name` in `wrangler.jsonc`.
 
-## Updating the app later
+## 4. Open the app
 
-Commit and push to GitHub, and Railway redeploys on its own:
+Open the `https://bonus-app.<your-subdomain>.workers.dev` address shown on the Worker's page, and log in with the admin username and password from `.env.cloud`.
+
+## 5. Use your own domain
+
+Go to **Workers & Pages → bonus-app → Settings → Domains & Routes → + Add → Custom domain**, and enter your domain, for example `bonus.example.com`. Because the domain is in your Cloudflare account, the DNS record and HTTPS are set up automatically.
+
+## Staff accounts online
+
+```powershell
+npm run user:add:cloud -- <username> <password> [Name]
+```
+
+Running it with an existing username resets that account's password.
+
+## Updating the app
 
 ```powershell
 git add .
@@ -73,19 +73,14 @@ git commit -m "Describe the change"
 git push
 ```
 
-## Staff accounts on the online database
+Cloudflare builds and deploys it in about 2 minutes.
 
-On your computer, put the Turso values into `.env.local`:
+## If something goes wrong
 
-```
-DATABASE_URL=libsql://bonus-yourname.turso.io
-DATABASE_AUTH_TOKEN=<token>
-```
+- **Errors:** check **Workers & Pages → bonus-app → Logs**, which has request logs with errors.
+- **Login says the password is wrong:** make sure you ran `npm run setup:cloud`. To reset the password, run `npm run user:add:cloud -- admin NewPassword`.
+- **"Exceeded CPU limit" at login:** switch to Workers Paid.
 
-Then run `npm run user:add -- <username> <password> [Name]`. Change the two lines back to `DATABASE_URL=file:./data/bonus.db` to go back to your local test database.
+## How live updates work here
 
-## Notes
-
-- **Keep Railway at 1 replica.** Live updates travel inside the single server process.
-- **Backups:** Turso keeps point-in-time backups. You can also export from the Turso dashboard.
-- **Never share** `SESSION_SECRET`, `DATABASE_AUTH_TOKEN` or the admin password.
+Each open screen checks every 3 seconds whether anything changed. It reads one tiny number, and reloads only when that number has moved. When the browser tab is hidden, the checks pause. So a bonus saved by one person shows up on everyone else's screen within about 3 seconds.

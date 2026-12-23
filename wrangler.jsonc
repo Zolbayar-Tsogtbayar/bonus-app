@@ -1,0 +1,28 @@
+// Cloudflare Workers settings. The name must match the Worker in your Cloudflare dashboard.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "bonus-app",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "services": [
+    {
+      // Lets the app call itself; required by OpenNext. Must match "name" above.
+      "binding": "WORKER_SELF_REFERENCE",
+      "service": "bonus-app"
+    }
+  ],
+  // Non-secret settings. Secrets (DATABASE_URL, DATABASE_AUTH_TOKEN, SESSION_SECRET) are added
+  // in the dashboard: Workers & Pages -> bonus-app -> Settings -> Variables and Secrets.
+  "vars": {
+    "COOKIE_SECURE": "true"
+  },
+  // Keeps request logs, so errors can be read in the dashboard (Workers -> bonus-app -> Logs).
+  "observability": {
+    "enabled": true
+  }
+}

@@ -12,10 +12,15 @@
     "lint": "eslint",
     "db:generate": "drizzle-kit generate",
     "db:studio": "drizzle-kit studio",
-    "user:add": "tsx scripts/add-user.mts"
+    "user:add": "tsx scripts/add-user.mts",
+    "setup:cloud": "tsx scripts/setup.mts --env .env.cloud",
+    "user:add:cloud": "tsx scripts/add-user.mts --env .env.cloud",
+    "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
+    "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy"
   },
   "dependencies": {
     "@libsql/client": "^0.18.0",
+    "@opennextjs/cloudflare": "^1.21.2",
     "bcryptjs": "^3.0.3",
     "dotenv": "^18.0.10",
     "drizzle-orm": "^0.45.4",
@@ -35,7 +40,8 @@
     "eslint": "^10",
     "eslint-config-next": "16.5.3",
     "tailwindcss": "4.3.3",
-    "typescript": "^5"
+    "typescript": "^5",
+    "wrangler": "^4.177.0"
   },
   "engines": {
     "node": ">=22"

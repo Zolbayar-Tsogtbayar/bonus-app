@@ -38,21 +38,32 @@ export async function deleteSession() {
   (await cookies()).delete(COOKIE_NAME);
 }
 
-/** The logged-in staff member, or null. Checks the token and that the account still exists. */
-export const getCurrentStaff = cache(async (): Promise<CurrentStaff | null> => {
+async function readStaffId(): Promise<number | null> {
   const token = (await cookies()).get(COOKIE_NAME)?.value;
   if (!token) return null;
   try {
     const { payload } = await jwtVerify(token, secretKey(), { algorithms: ["HS256"] });
     const id = Number(payload.sid);
-    if (!Number.isInteger(id)) return null;
-    const row = await db
-      .select({ id: schema.staff.id, name: schema.staff.name, username: schema.staff.username })
-      .from(schema.staff)
-      .where(eq(schema.staff.id, id))
-      .get();
-    return row ?? null;
+    return Number.isInteger(id) ? id : null;
   } catch {
     return null;
   }
+}
+
+/** Checks only the signed cookie, without a database lookup. For cheap, read-only endpoints. */
+export async function hasValidSession(): Promise<boolean> {
+  return (await readStaffId()) !== null;
+}
+
+/** The logged-in staff member, or null. Checks the token and that the account still exists. */
+export const getCurrentStaff = cache(async (): Promise<CurrentStaff | null> => {
+  const id = await readStaffId();
+  if (id === null) return null;
+  // Database errors are not caught: they should show up in the logs, not look like a logout.
+  const row = await db
+    .select({ id: schema.staff.id, name: schema.staff.name, username: schema.staff.username })
+    .from(schema.staff)
+    .where(eq(schema.staff.id, id))
+    .get();
+  return row ?? null;
 });

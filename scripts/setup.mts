@@ -17,7 +17,7 @@ if (n === 0) {
   await db.insert(schema.staff).values({
     username,
     name: process.env.ADMIN_NAME ?? "Administrator",
-    passwordHash: await bcrypt.hash(password, 12),
+    passwordHash: await bcrypt.hash(password, 10),
   });
   console.log(`\n  Created admin account "${username}". Its password is the ADMIN_PASSWORD setting (in .env.local on your computer)\n`);
 } else if (created) {
